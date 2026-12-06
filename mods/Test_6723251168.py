@@ -810,9 +810,9 @@ class ConfirmDialog(_Dialog):
                          tcolor=RED if danger else GOLD)
         self._on_yes = on_yes
         self.lbl(self.root, (W / 2, H / 2 - 5), text, 0.65, TXT, 'center', maxwidth=W - 50)
-        self.btn(self.root, (24, 16), (170, 40), 'بله', self._yes,
+        self.btn(self.root, (W - 194, 16), (170, 40), 'بله', self._yes,
                  kind='danger' if danger else 'join')
-        self.btn(self.root, (W - 194, 16), (170, 40), 'خیر', self.close_sound)
+        self.btn(self.root, (24, 16), (170, 40), 'خیر', self.close_sound)
 
     def _yes(self) -> None:
         self.close()
@@ -853,14 +853,16 @@ class EditorSettingsDialog(_Dialog):
             halos=[(W - 70, H - 35, 80)])
         r = self.root
         bw = (104, 32)
-        bx = W - 24 - bw[0]
+        bx = 24
 
         y1 = ya + 54
-        self._style_lbl = self.lbl(r, (28, y1 + 17), '', 0.7, TXT, maxwidth=W - 190)
+        self._style_lbl = self.lbl(r, (W - 28, y1 + 17), '', 0.7, TXT, 'right',
+                                   maxwidth=W - 190)
         self.btn(r, (bx, y1 + 1), bw, 'تغییر', self._do_style)
 
         y2 = ya + 10
-        self._fx_lbl = self.lbl(r, (28, y2 + 17), '', 0.7, TXT, maxwidth=W - 190)
+        self._fx_lbl = self.lbl(r, (W - 28, y2 + 17), '', 0.7, TXT, 'right',
+                                maxwidth=W - 190)
         self.btn(r, (bx, y2 + 1), bw, 'تغییر', self._do_fx)
 
         # Channels section (BsRush only)
@@ -936,7 +938,7 @@ class EditModWindow(_Win):
                  0.45, (0.85, 0.93, 1.0), 'center', 200)
 
         # status bar (style button always there)
-        self.btn(r, (W - P - 6 - 64, P + 5), (64, 24), 'ظاهر',
+        self.btn(r, (P + 6, P + 5), (64, 24), 'ظاهر',
                  self.cycle_style, ts=0.7)
 
         def msg(text, dy=0.0, color=(0.7, 0.8, 0.7)):
@@ -967,9 +969,9 @@ class EditModWindow(_Win):
             self._lines.append('')
 
         # status bar: line box + info
-        self.lbl(r, (P + 52, P + 17), 'خط:', 0.65, DIM, 'right')
-        self._line_num = self.field(r, (P + 58, P + 4), (84, 26), '1',
-                                    max_chars=6, desc='line')
+        self.lbl(r, (W - P - 14, P + 17), 'خط:', 0.65, DIM, 'right')
+        self._line_num = self.field(r, (W - P - 14 - 40 - 84, P + 4), (84, 26),
+                                    '1', max_chars=6, desc='line')
         self._info = self.lbl(r, (W / 2, P + 17), f'{len(self._lines)} خط',
                               0.55, DIM, 'center', 200)
 
@@ -1333,7 +1335,7 @@ class Plugin_Window(PluginWindow):
 
 
 # ba_meta export babase.Plugin
-class ByVishuuu(babase.Plugin):
+class ByTaha(babase.Plugin):
     """A plugin to edit plugins."""
 
     def __init__(self) -> None:
