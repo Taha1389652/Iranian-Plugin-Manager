@@ -1566,6 +1566,12 @@
           "commit_sha": "0c0b018311d296f506da03ca151ac5639d53b571",
           "released_on": "07-12-2026",
           "md5sum": "ced8f6a389a1a4652b9db9f79b842804"
+        },
+        "1.0.3": {
+          "api_version": 9,
+          "commit_sha": "5715be6c9d4cf522cc9472bebd06ab311043b6ce",
+          "released_on": "07-12-2026",
+          "md5sum": "7c1a6e50c2675c0ad788eebc0ecc8061"
         }
       }
     }
