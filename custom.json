@@ -1543,7 +1543,7 @@
       "external_url": "",
       "authors": [
         {
-          "name": "@Taha_OstadSharif",
+          "name": "Taha_OstadSharif",
           "email": "",
           "discord": ""
         }
@@ -1554,6 +1554,12 @@
           "commit_sha": "b2d42b42246ffa5f781690236b0053ddb81fbc62",
           "released_on": "07-12-2026",
           "md5sum": "cc68fc744e91c599e926d45e0382212b"
+        },
+        "1.0.1": {
+          "api_version": 9,
+          "commit_sha": "7ce1dc8c244e7a91e0831fd1d4b29b545c49d78b",
+          "released_on": "07-12-2026",
+          "md5sum": "b648646986410f19b357a402360aa097"
         }
       }
     }
