@@ -572,6 +572,11 @@ def _scale() -> float:
     return 1.7 if ui is bui.UIScale.SMALL else 1.3 if ui is bui.UIScale.MEDIUM else 1.0
 
 
+def _win_h() -> int:
+    ui = bui.app.ui_v1.uiscale
+    return 360 if ui is bui.UIScale.SMALL else 440 if ui is bui.UIScale.MEDIUM else 520
+
+
 # ═══════════════════════════════════════════════════════════════
 # HOST: skin + animation + widget helpers (shared by all windows)
 # ═══════════════════════════════════════════════════════════════
@@ -753,25 +758,20 @@ class _Host:
 # DIALOGS (overlay)
 # ═══════════════════════════════════════════════════════════════
 
-class _Dialog(_Host):
-    def __init__(self, W, H, title, extra=(), tcolor=None, halos=None) -> None:
+class _Win(_Host):
+    """Overlay window base (same sizing/scaling as the Ally Manager mod)."""
+
+    def __init__(self, W, H, cards, halos=None, outside=False) -> None:
         ui = bui.app.ui_v1.uiscale
-        self.root = bui.containerwidget(
+        kw: Dict[str, Any] = dict(
             size=(W, H), transition='in_scale',
             parent=bui.get_special_widget('overlay_stack'),
             scale=_scale(), background=False,
-            stack_offset=(0, -10) if ui is bui.UIScale.SMALL else (0, 0),
-            on_outside_click_call=self.close_sound)
-        cards = [(12, H - 58, W - 24, 46, 12, 'head')] + list(extra)
+            stack_offset=(0, -10) if ui is bui.UIScale.SMALL else (0, 0))
+        if outside:
+            kw['on_outside_click_call'] = self.close_sound
+        self.root = bui.containerwidget(**kw)
         super().__init__(self.root, W, H, cards, halos)
-        self.title_fixed = tcolor is not None
-        self.title = bui.textwidget(
-            parent=self.root, position=(W / 2 + 14, H - 35), size=(0, 0), scale=0.95,
-            text=str(title), maxwidth=W - 130, h_align='center', v_align='center',
-            color=tcolor or TXT)
-        self.close_btn = self.btn(self.root, (18, H - 52), (38, 38),
-                                  bui.charstr(bui.SpecialChar.CLOSE), self.close_sound, ts=0.9)
-        bui.containerwidget(edit=self.root, cancel_button=self.close_btn)
 
     def close(self) -> None:
         try:
@@ -787,6 +787,20 @@ class _Dialog(_Host):
         except Exception:
             pass
         self.close()
+
+
+class _Dialog(_Win):
+    def __init__(self, W, H, title, extra=(), tcolor=None, halos=None) -> None:
+        cards = [(12, H - 58, W - 24, 46, 12, 'head')] + list(extra)
+        super().__init__(W, H, cards, halos, outside=True)
+        self.title_fixed = tcolor is not None
+        self.title = bui.textwidget(
+            parent=self.root, position=(W / 2 + 14, H - 35), size=(0, 0), scale=0.95,
+            text=str(title), maxwidth=W - 130, h_align='center', v_align='center',
+            color=tcolor or TXT)
+        self.close_btn = self.btn(self.root, (18, H - 52), (38, 38),
+                                  bui.charstr(bui.SpecialChar.CLOSE), self.close_sound, ts=0.9)
+        bui.containerwidget(edit=self.root, cancel_button=self.close_btn)
 
 
 class ConfirmDialog(_Dialog):
@@ -876,281 +890,149 @@ class EditorSettingsDialog(_Dialog):
 # EDITOR WINDOW
 # ═══════════════════════════════════════════════════════════════
 
-class EditModWindow(bui.MainWindow):
-    """پنجره مشاهده / ویرایش پلاگین‌ها."""
+class EditModWindow(_Win):
+    """پنجره مشاهده / ویرایش پلاگین‌ها (هم‌سایز مود Ally Manager)."""
 
-    def __init__(
-        self,
-        transition: str | None = 'in_right',
-        origin_widget: bui.Widget | None = None,
-        plugin: str | None = None,
-        view_type: str | None = None,
-    ):
-        # pylint: disable=too-many-statements
-        # pylint: disable=too-many-locals
-        # pylint: disable=too-many-branches
-        app = bui.app
-        assert app.classic is not None
-        uiscale = app.ui_v1.uiscale
-        small = uiscale is bui.UIScale.SMALL
+    RH = 20  # row height of a code line
 
-        self._width = 870.0 if small else 670.0
-        self._x_inset = 100 if small else 0
-        self._height = (
-            390.0
-            if small
-            else 450.0 if uiscale is bui.UIScale.MEDIUM else 520.0
-        )
-        top_extra = 10 if small else 0
-
-        # API 9: main windows handle their own transitions.
-        super().__init__(
-            root_widget=bui.containerwidget(
-                size=(self._width, self._height + top_extra),
-                toolbar_visibility='menu_minimal',
-                scale=(
-                    2.06
-                    if small
-                    else 1.4 if uiscale is bui.UIScale.MEDIUM else 1.0
-                ),
-                stack_offset=(0, -25) if small else (0, 0),
-                background=False,
-            ),
-            transition=transition,
-            origin_widget=origin_widget,
-        )
-
+    def __init__(self, plugin: str | None = None,
+                 view_type: str | None = None) -> None:
         Plugin_Name = 'plugin_editor'
         self._plugin = plugin if plugin is not None else ''
         self._view_type = view_type if view_type is not None else 'view'
         self._lines: list[str] = []
-        self._original_lines: list[str] = []
-        self._widgets: list[bui.Widget] = []
+        self._widgets: list[Any] = []
         self._plug_lines: list[str] = []
-        self._selected_line_widget: bui.Widget | None = None
-        self._line_num: bui.Widget | None = None
-        self._timer: bui.AppTimer | None = None
+        self._selected_line_widget: Any = None
+        self._line_num: Any = None
+        self._line_timer: Any = None
         self._saving = False
         self._shown = False
-        self._plug_path = str(app.env.python_directory_user or '')
+        self._plug_path = str(bui.app.env.python_directory_user or '')
         self._plug_file = os.path.join(self._plug_path, self._plugin + '.py')
         self._plug_exists = os.path.exists(self._plug_file)
         self._same_plug = self._plug_exists and (
-            os.path.abspath(__file__) == os.path.abspath(self._plug_file)
-        )
+            os.path.abspath(__file__) == os.path.abspath(self._plug_file))
 
-        # ─── skin layout ───
-        P = 10
-        pw = self._width - 2 * self._x_inset
-        ph = self._height
-        hy = ph - P - 54
-        ty = hy - 6 - 38
-        ch = ty - 6 - P
-        self._panel = bui.containerwidget(
-            parent=self._root_widget, position=(self._x_inset, 0),
-            size=(pw, ph), background=False)
-        panel = self._panel
-        cards = [(P, hy, pw - 2 * P, 54, 14, 'head'),
-                 (P, ty, pw - 2 * P, 38, 12, 'head'),
-                 (P, P, pw - 2 * P, ch, 12, 'card')]
-        self._h = _Host(panel, pw, ph, cards, halos=[(pw - 90, hy + 27, 100)])
-        h = self._h
+        W, H, P = 620, _win_h(), 10
+        hy = H - P - 54
+        y0 = P + 34 + 6
+        ch = hy - 8 - y0
+        cards = [(P, hy, W - 2 * P, 54, 14, 'head'),
+                 (P, y0, W - 2 * P, ch, 12, 'card'),
+                 (P, P, W - 2 * P, 34, 10, 'head')]
+        super().__init__(W, H, cards, halos=[(W - 90, hy + 27, 100)])
+        r = self.root
+        edit = self._view_type == 'edit'
 
-        self._back_button = h.btn(
-            panel, (P + 6, hy + 7), (40, 40), bui.charstr(bui.SpecialChar.BACK),
+        # header
+        self._back_button = self.btn(
+            r, (P + 6, hy + 7), (40, 40), bui.charstr(bui.SpecialChar.CLOSE),
             self._back_button_clicked, ts=0.9)
-        bui.containerwidget(edit=self._root_widget, cancel_button=self._back_button)
+        bui.containerwidget(edit=r, cancel_button=self._back_button)
+        self.title = self.lbl(r, (W / 2, hy + 37), self._plugin + '.py', 0.95,
+                              GOLD, 'center', 200)
+        self.lbl(r, (W / 2, hy + 15), 'ویرایش کد' if edit else 'مشاهده کد',
+                 0.45, (0.85, 0.93, 1.0), 'center', 200)
 
-        h.title = h.lbl(panel, (pw / 2, hy + 37), self._plugin + '.py', 0.95, GOLD,
-                        'center', 300)
-        h.lbl(panel, (pw / 2, hy + 15),
-              'ویرایش کد' if self._view_type == 'edit' else 'مشاهده کد',
-              0.45, (0.85, 0.93, 1.0), 'center', 300)
+        # status bar (style button always there)
+        self.btn(r, (W - P - 6 - 64, P + 5), (64, 24), 'ظاهر',
+                 self.cycle_style, ts=0.7)
 
-        def center_msg(text, dy=0.0, color=(0.7, 0.8, 0.7)):
-            h.lbl(panel, (pw / 2, P + ch / 2 + dy), text, 0.8, color, 'center', pw - 60)
+        def msg(text, dy=0.0, color=(0.7, 0.8, 0.7)):
+            self.lbl(r, (W / 2, y0 + ch / 2 + dy), text, 0.8, color,
+                     'center', W - 60)
 
         if self._same_plug:
-            mode = 'ویرایش کنی' if self._view_type == 'edit' else 'ببینی'
-            center_msg(f'نمی‌تونی خود ادیتور رو {mode} دیوونه!', 18)
+            mode = 'ویرایش کنی' if edit else 'ببینی'
+            msg(f'نمی‌تونی خود ادیتور رو {mode} دیوونه!', 16)
             if Plugin_Name != self._plugin:
-                center_msg('می‌خوای اسم فایل رو عوض کنی؟ هاهاها!', -14)
+                msg('می‌خوای اسم فایل رو عوض کنی؟ هاهاها!', -16)
             return
-
         if not self._plug_exists:
-            center_msg('این یا پلاگین ورک‌اسپیس هست یا پیداش نمی‌کنم.')
+            msg('این یا پلاگین ورک‌اسپیس هست یا پیداش نمی‌کنم.')
             return
-
         try:
-            with open(self._plug_file, 'r', encoding='utf-8') as plug_code:
-                self._plug_lines = plug_code.readlines()
+            with open(self._plug_file, 'r', encoding='utf-8') as f:
+                self._plug_lines = f.readlines()
         except Exception:
             logging.exception('Error reading plugin file %s.', self._plug_file)
-            center_msg('نتونستم این فایل رو بخونم.', 0, (0.8, 0.5, 0.5))
+            msg('نتونستم این فایل رو بخونم.', 0, (0.8, 0.5, 0.5))
             return
-
         self._shown = True
 
-        # ─── toolbar ───
-        h.lbl(panel, (P + 52, ty + 19), 'خط:', 0.65, DIM, 'right')
-        self._line_num = h.field(panel, (P + 58, ty + 5), (90, 28), '1',
-                                 max_chars=6, desc='line')
-
-        if self._view_type == 'edit':
-            save_x = pw - P - 8 - 90
-            minus_x = save_x - 6 - 34
-            plus_x = minus_x - 6 - 34
-            self._add_line_button = h.btn(
-                panel, (plus_x, ty + 5), (34, 28), '+', self._add_line,
-                kind='join', ts=1.0)
-            self._remove_line_button = h.btn(
-                panel, (minus_x, ty + 5), (34, 28), '-', self._remove_line,
-                kind='danger', ts=1.0)
-            self._save_button = h.btn(
-                panel, (save_x, ty + 5), (90, 28), 'ذخیره',
-                lambda: ConfirmDialog(
-                    'ذخیره', 'تغییرات روی فایل ذخیره شود؟',
-                    self._save_button_clicked, danger=False),
-                kind='join', ts=0.8)
-
-        # ─── code area ───
-        self._scroll_width = pw - 2 * P - 16
-        self._scroll_height = ch - 16
-        self._scrollwidget = bui.scrollwidget(
-            parent=panel,
-            position=(P + 8, P + 8),
-            simple_culling_v=20.0,
-            highlight=False,
-            size=(self._scroll_width, self._scroll_height),
-            selection_loops_to_parent=True,
-            claims_left_right=True,
-            color=(0.4, 0.6, 0.3),
-            border_opacity=0.0,
-        )
-        bui.widget(edit=self._scrollwidget, right_widget=self._scrollwidget)
-
-        self._longest_len = 0
         for line in self._plug_lines:
-            line = line[:-1] if line.endswith('\n') else line
-            self._lines.append(line)
-            if self._longest_len < len(line):
-                self._longest_len = len(line)
+            self._lines.append(line[:-1] if line.endswith('\n') else line)
         if not self._lines:
             self._lines.append('')
-        self._original_lines = self._lines.copy()
 
-        plug_line_height = 18
+        # status bar: line box + info
+        self.lbl(r, (P + 52, P + 17), 'خط:', 0.65, DIM, 'right')
+        self._line_num = self.field(r, (P + 58, P + 4), (84, 26), '1',
+                                    max_chars=6, desc='line')
+        self._info = self.lbl(r, (W / 2, P + 17), f'{len(self._lines)} خط',
+                              0.55, DIM, 'center', 200)
+
+        # header buttons (edit mode)
+        if edit:
+            sx = W - P - 6 - 74
+            self._save_button = self.btn(
+                r, (sx, hy + 9), (74, 36), 'ذخیره',
+                lambda: ConfirmDialog('ذخیره', 'تغییرات روی فایل ذخیره شود؟',
+                                      self._save_button_clicked, danger=False),
+                kind='join', ts=0.8)
+            mx = sx - 6 - 36
+            self._remove_line_button = self.btn(
+                r, (mx, hy + 9), (36, 36), '-', self._remove_line,
+                kind='danger', ts=1.0)
+            self._add_line_button = self.btn(
+                r, (mx - 6 - 36, hy + 9), (36, 36), '+', self._add_line,
+                kind='join', ts=1.0)
+
+        # code area
+        self._sw = W - 2 * P - 16
+        self._scrollwidget = bui.scrollwidget(
+            parent=r, position=(P + 8, y0 + 8), size=(self._sw, ch - 16),
+            simple_culling_v=20.0, highlight=False,
+            selection_loops_to_parent=True, claims_left_right=True,
+            color=(0.4, 0.6, 0.3), border_opacity=0.0)
         self._subcontainer = bui.containerwidget(
-            parent=self._scrollwidget,
-            size=(self._scroll_width, (len(self._lines) + 1) * plug_line_height),
-            background=False,
-        )
-
-        down_target = (
-            self._subcontainer
-            if self._selected_line_widget is None
-            else self._selected_line_widget
-        )
-        bui.widget(
-            edit=self._back_button,
-            right_widget=self._line_num,
-            down_widget=down_target,
-        )
-        bui.widget(
-            edit=self._line_num,
-            up_widget=self._line_num,
-            down_widget=down_target,
-        )
-        if self._view_type == 'edit':
-            bui.widget(
-                edit=self._save_button,
-                right_widget=self._save_button,
-                up_widget=self._save_button,
-            )
-            bui.widget(
-                edit=self._add_line_button,
-                up_widget=self._add_line_button,
-                down_widget=down_target,
-            )
-            bui.widget(
-                edit=self._remove_line_button,
-                up_widget=self._remove_line_button,
-                down_widget=down_target,
-            )
+            parent=self._scrollwidget, size=(self._sw, (len(self._lines) + 1) * self.RH),
+            background=False)
 
         self._show_lines()
-        # Weak-call so this timer never keeps our window alive.
-        self._timer = bui.AppTimer(
-            0.1, bui.WeakCall(self._update_line_num), repeat=True
-        )
+        bui.widget(edit=self._back_button, right_widget=self._line_num,
+                   down_widget=self._subcontainer)
+        bui.widget(edit=self._line_num, up_widget=self._line_num,
+                   down_widget=self._subcontainer)
+        self._line_timer = bui.AppTimer(
+            0.1, bui.WeakCall(self._update_line_num), repeat=True)
 
-    @override
-    def get_main_window_state(self) -> bui.MainWindowState:
-        # Support recreating our window for back/refresh purposes.
-        cls = type(self)
-        plugin = self._plugin
-        view_type = self._view_type
-        return bui.BasicMainWindowState(
-            create_call=lambda transition, origin_widget: cls(
-                transition=transition,
-                origin_widget=origin_widget,
-                plugin=plugin,
-                view_type=view_type,
-            )
-        )
-
-    @override
-    def on_main_window_close(self) -> None:
-        self._timer = None
-        try:
-            self._h.stop()
-        except Exception:
-            pass
+    def close(self) -> None:
+        self._line_timer = None
+        super().close()
 
     def _show_lines(self) -> None:
-        sw = self._scroll_width
-        sub_height = (len(self._lines) + 1) * 18
-        bui.containerwidget(edit=self._subcontainer, size=(sw, sub_height))
-
+        RH, sw = self.RH, self._sw
+        bui.containerwidget(edit=self._subcontainer,
+                            size=(sw, (len(self._lines) + 1) * RH))
         self._widgets = []
-        y_num = 18 * (len(self._lines) - 1) + 10
+        y = RH * (len(self._lines) - 1) + 10
         for num, line in enumerate(self._lines):
-            bui.textwidget(
-                parent=self._subcontainer,
-                position=(44, y_num + 9),
-                size=(0, 0),
-                scale=0.5,
-                text=str(num + 1),
-                color=DIM,
-                h_align='right',
-                v_align='center',
-            )
+            bui.textwidget(parent=self._subcontainer, position=(44, y + RH / 2),
+                           size=(0, 0), scale=0.5, text=str(num + 1), color=DIM,
+                           h_align='right', v_align='center')
             abc = bui.textwidget(
-                parent=self._subcontainer,
-                position=(52, y_num),
-                size=(sw - 70, 18),
-                color=(0.95, 0.97, 1.0),
-                scale=0.6,
-                text=line,
-                selectable=True,
-                maxwidth=sw - 74,
-                h_align='left',
-                v_align='center',
-                always_highlight=True,
-            )
-            bui.widget(
-                edit=abc,
-                left_widget=self._back_button,
-                right_widget=(
-                    self._add_line_button if self._view_type == 'edit' else abc
-                ),
-            )
-            bui.textwidget(
-                edit=abc,
-                on_select_call=MyCall(self._on_line, abc),
-                on_activate_call=MyCall(self._on_line, abc),
-            )
-            y_num -= 18
+                parent=self._subcontainer, position=(52, y), size=(sw - 70, RH),
+                color=(0.95, 0.97, 1.0), scale=0.65, text=line, selectable=True,
+                maxwidth=sw - 74, h_align='left', v_align='center',
+                always_highlight=True)
+            bui.widget(edit=abc, left_widget=self._back_button,
+                       right_widget=(self._add_line_button
+                                     if self._view_type == 'edit' else abc))
+            bui.textwidget(edit=abc, on_select_call=MyCall(self._on_line, abc),
+                           on_activate_call=MyCall(self._on_line, abc))
+            y -= RH
             self._widgets.append(abc)
 
     def _on_line(self, obj) -> None:
@@ -1164,19 +1046,27 @@ class EditModWindow(bui.MainWindow):
         self._selected_line_widget = obj
         if self._line_num is not None:
             try:
-                bui.textwidget(
-                    edit=self._line_num,
-                    text=str(self._widgets.index(obj) + 1),
-                )
+                bui.textwidget(edit=self._line_num,
+                               text=str(self._widgets.index(obj) + 1))
             except Exception:
                 pass
 
     def _un_editable_all(self) -> None:
-        for line in self._widgets:
+        for w in self._widgets:
             try:
-                bui.textwidget(edit=line, editable=False)
+                bui.textwidget(edit=w, editable=False)
             except Exception:
                 pass
+
+    def _refresh_info(self) -> None:
+        try:
+            bui.textwidget(edit=self._info, text=f'{len(self._lines)} خط')
+        except Exception:
+            pass
+
+    def _clear_lines(self) -> None:
+        for c in self._subcontainer.get_children():
+            c.delete()
 
     def _remove_line(self) -> None:
         if self._selected_line_widget is None:
@@ -1188,13 +1078,14 @@ class EditModWindow(bui.MainWindow):
         except ValueError:
             return
         self._lines.pop(index)
-        if len(self._lines) == 0:
+        if not self._lines:
             self._lines.append('')
-        self._clear_scroll_widget()
+        self._clear_lines()
         self._show_lines()
         new = self._widgets[index - 1 if index > 0 else 0]
         bui.containerwidget(edit=self._subcontainer, selected_child=new)
         self._selected_line_widget = new
+        self._refresh_info()
 
     def _add_line(self) -> None:
         if self._selected_line_widget is None:
@@ -1206,26 +1097,26 @@ class EditModWindow(bui.MainWindow):
         except ValueError:
             return
         spaces = ''
-        for ch in self._lines[index]:
-            if ch != ' ':
+        for c in self._lines[index]:
+            if c != ' ':
                 break
-            spaces += ch
+            spaces += c
         if self._lines[index][-1:] == ':':
             spaces += '    '
         self._lines.insert(index + 1, spaces)
-        self._clear_scroll_widget()
+        self._clear_lines()
         self._show_lines()
-        bui.containerwidget(
-            edit=self._subcontainer, selected_child=self._widgets[index + 1]
-        )
+        bui.containerwidget(edit=self._subcontainer,
+                            selected_child=self._widgets[index + 1])
         self._selected_line_widget = self._widgets[index + 1]
+        self._refresh_info()
 
     def _save_code(self) -> None:
-        for num, widget in enumerate(self._widgets):
+        for num, w in enumerate(self._widgets):
             if num >= len(self._lines):
                 break
             try:
-                self._lines[num] = bui.textwidget(query=widget)
+                self._lines[num] = bui.textwidget(query=w)
             except Exception:
                 pass
 
@@ -1235,59 +1126,44 @@ class EditModWindow(bui.MainWindow):
         self._saving = True
         self._save_code()
         try:
-            with open(self._plug_file, 'w', encoding='utf-8') as file:
-                file.writelines([line + '\n' for line in self._lines])
+            with open(self._plug_file, 'w', encoding='utf-8') as f:
+                f.writelines([line + '\n' for line in self._lines])
         except Exception:
             logging.exception('Error saving plugin file %s.', self._plug_file)
-            bui.screenmessage(
-                f'خطا در ذخیره {self._plugin}.py', color=(1.0, 0.0, 0.0)
-            )
+            bui.screenmessage(f'خطا در ذخیره {self._plugin}.py',
+                              color=(1.0, 0.0, 0.0))
             bui.getsound('error').play()
             self._saving = False
             return
         bui.screenmessage(self._plugin + '.py ذخیره شد', color=(0.5, 1.0, 0.6))
         self._saving = False
-        self._do_back()
+        self.close_sound()
 
     def _update_line_num(self) -> None:
-        # Nothing to do if we have no line-number box or are going away.
-        if self._line_num is None or not self._root_widget:
+        if self._line_num is None:
             return
         try:
+            if not self.root.exists():
+                self._line_timer = None
+                return
             index = int(bui.textwidget(query=self._line_num))
             if index < 1:
                 return
             if self._widgets[index - 1] != self._selected_line_widget:
-                bui.containerwidget(
-                    edit=self._subcontainer,
-                    selected_child=self._widgets[index - 1],
-                    visible_child=self._widgets[index - 1],
-                )
+                bui.containerwidget(edit=self._subcontainer,
+                                    selected_child=self._widgets[index - 1],
+                                    visible_child=self._widgets[index - 1])
                 self._selected_line_widget = self._widgets[index - 1]
         except Exception:
             pass
 
-    def _clear_scroll_widget(self) -> None:
-        existing_widgets = self._subcontainer.get_children()
-        if existing_widgets:
-            for i in existing_widgets:
-                i.delete()
-
     def _back_button_clicked(self) -> None:
         if self._view_type == 'edit' and not self._same_plug and self._shown:
-            ConfirmDialog(
-                'خروج',
-                'تغییرات ذخیره‌نشده از بین می‌رود. خارج می‌شوی؟',
-                self._do_back,
-            )
+            ConfirmDialog('خروج',
+                          'تغییرات ذخیره‌نشده از بین می‌رود. خارج می‌شوی؟',
+                          self.close_sound)
         else:
-            self._do_back()
-
-    def _do_back(self) -> None:
-        # no-op if our underlying widget is dead or on its way out.
-        if not self._root_widget or self._root_widget.transitioning_out:
-            return
-        self.main_window_back()
+            self.close_sound()
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -1448,18 +1324,7 @@ class Plugin_Window(PluginWindow):
         self, button, settings_call, classpath: str, mode: str
     ) -> None:
         if mode in ('view', 'edit'):
-            # no-op if we don't have control (dead widget, transitioning out).
-            if not self.main_window_has_control():
-                return
-            # API 9: replace ourselves with the editor window; going
-            # 'back' from it brings the plugin list back automatically.
-            self.main_window_replace(
-                EditModWindow(
-                    transition='in_right',
-                    plugin=classpath.split('.')[0],
-                    view_type=mode,
-                )
-            )
+            EditModWindow(plugin=classpath.split('.')[0], view_type=mode)
         elif mode == 'settings' and settings_call is not None:
             try:
                 settings_call(button)
