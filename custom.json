@@ -1537,6 +1537,25 @@
           "md5sum": "33d6655bfaf2accfda4e38dfe8c3a61c"
         }
       }
+    },
+    "Plugin_Editor_6723251168": {
+      "description": "با این مود میتونین به راحتی کد مود های که نصب کردین رو ببینین یا حتی ادیتشون کنین !",
+      "external_url": "",
+      "authors": [
+        {
+          "name": "@Taha_OstadSharif",
+          "email": "",
+          "discord": ""
+        }
+      ],
+      "versions": {
+        "1.0.0": {
+          "api_version": 9,
+          "commit_sha": "fdd08871539e5764e861135eae00e7e5ac70299e",
+          "released_on": "07-12-2026",
+          "md5sum": "7c1a6e50c2675c0ad788eebc0ecc8061"
+        }
+      }
     }
   }
 }
