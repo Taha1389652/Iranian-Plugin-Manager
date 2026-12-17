@@ -1556,6 +1556,25 @@
           "md5sum": "7c1a6e50c2675c0ad788eebc0ecc8061"
         }
       }
+    },
+    "bslifemod_5867817300": {
+      "description": "مربوط به سرور بی اس لایف",
+      "external_url": "",
+      "authors": [
+        {
+          "name": "@shakerMa84ghalvash",
+          "email": "",
+          "discord": ""
+        }
+      ],
+      "versions": {
+        "1.0.0": {
+          "api_version": 9,
+          "commit_sha": "c9126a15356892f310c5c571e8d90533c53193aa",
+          "released_on": "17-12-2026",
+          "md5sum": "6c62fa614697dfbb8d011ad157b02bcc"
+        }
+      }
     }
   }
 }
