@@ -1575,6 +1575,25 @@
           "md5sum": "6c62fa614697dfbb8d011ad157b02bcc"
         }
       }
+    },
+    "FullStore_8007222105": {
+      "description": "مود فول استور:\nکارکتر هایی مثل تاعوباعو و سانتا و بانی در داخل فروشگاه بازی قسمت کارکتر های بازی ، قابل نمایش میشن!",
+      "external_url": "",
+      "authors": [
+        {
+          "name": "@morteza_o1",
+          "email": "",
+          "discord": ""
+        }
+      ],
+      "versions": {
+        "1.0.0": {
+          "api_version": 9,
+          "commit_sha": "83b4357bf4989107c8ca3427144632ba69e9f9eb",
+          "released_on": "20-12-2026",
+          "md5sum": "9da11b5f4f09580cf88354ed8121c5d4"
+        }
+      }
     }
   }
 }
